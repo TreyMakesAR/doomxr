@@ -996,6 +996,25 @@ document.querySelector('h2 + p').textContent =
 
 // END OF VERSION 0.5 DRAGON UPDATE
 
+// VERSION 0.5.1 - SMALLER CREATURES
+
+const spawnBeforeResize = spawnCharacter;
+
+spawnCharacter = function() {
+  spawnBeforeResize();
+
+  const creature = characters[characters.length - 1];
+
+  if (creature) {
+    creature.scale.setScalar(0.75);
+  }
+};
+
+document.querySelector('h2 + p').textContent =
+  'Mixed Reality Playground v0.5.1';
+
+// END OF SIZE UPDATE
+
 </script>
 </body>
 </html>
