@@ -1034,6 +1034,318 @@ document.querySelector('h2 + p').textContent =
 
 // END OF SIZE UPDATE
 
+// VERSION 0.6 - QUEST + LAPTOP MODE
+
+{
+  let desktopMode = false;
+  let mouseHeld = false;
+  let nextDesktopShot = 0;
+
+  const questStart =
+    document.getElementById('start');
+
+  const desktopStart =
+    document.createElement('button');
+
+  const status =
+    document.getElementById('status');
+
+  const canvas = renderer.domElement;
+
+  questStart.textContent =
+    '🥽 QUEST MIXED REALITY';
+
+  desktopStart.textContent =
+    '💻 LAPTOP MODE';
+
+  desktopStart.style.margin = '10px';
+
+  questStart.insertAdjacentElement(
+    'afterend', desktopStart
+  );
+
+  document.title =
+    'Dino & Dragon Bubble Blast v0.6';
+
+  document.querySelector('h2 + p').textContent =
+    'Quest + Laptop Edition v0.6';
+
+  // Desktop aiming system
+
+  const mouse = new THREE.Vector2(0, 0);
+  const raycaster = new THREE.Raycaster();
+  const desktopBlaster = new THREE.Object3D();
+
+  const desktopDirection =
+    new THREE.Vector3();
+
+  function updateDesktopAim(event) {
+    const rect = canvas.getBoundingClientRect();
+
+    mouse.x =
+      ((event.clientX - rect.left) /
+      rect.width) * 2 - 1;
+
+    mouse.y =
+      -((event.clientY - rect.top) /
+      rect.height) * 2 + 1;
+  }
+
+  function desktopShoot() {
+    if (!desktopMode || !playing) return;
+
+    camera.updateMatrixWorld(true);
+
+    raycaster.setFromCamera(mouse, camera);
+
+    desktopBlaster.position.copy(
+      raycaster.ray.origin
+    );
+
+    desktopDirection.copy(
+      raycaster.ray.direction
+    );
+
+    desktopBlaster.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 0, -1),
+      desktopDirection
+    );
+
+    desktopBlaster.updateMatrixWorld(true);
+
+    fireBubble(desktopBlaster);
+  }
+
+  // Use the regular camera on laptops
+
+  const originalGetCamera =
+    renderer.xr.getCamera.bind(renderer.xr);
+
+  renderer.xr.getCamera = function() {
+    return desktopMode
+      ? camera
+      : originalGetCamera();
+  };
+
+  // Start laptop mode
+
+  desktopStart.onclick = async function() {
+    if (renderer.xr.isPresenting) return;
+
+    try {
+      playing = false;
+      desktopMode = true;
+      mouseHeld = false;
+
+      renderer.xr.enabled = false;
+
+      audio = audio || new AudioContext();
+      await audio.resume();
+
+      characters.forEach(oldRemove);
+      bubbles.forEach(oldRemove);
+      pickups.forEach(oldRemove);
+
+      characters.length = 0;
+      bubbles.length = 0;
+      pickups.length = 0;
+
+      activePower = null;
+      powerUntil = 0;
+      nextPickup = 0;
+
+      score = 0;
+
+      camera.position.set(0, 1.6, 0);
+      camera.rotation.set(0, 0, 0);
+
+      scene.background =
+        new THREE.Color(0x87ceeb);
+
+      for (let i = 0; i < 2; i++) {
+        renderer.xr.getController(i).visible =
+          false;
+      }
+
+      canvas.style.position = 'fixed';
+      canvas.style.inset = '0';
+      canvas.style.zIndex = '10';
+      canvas.style.cursor = 'crosshair';
+      canvas.style.touchAction = 'none';
+
+      renderer.setSize(
+        innerWidth, innerHeight
+      );
+
+      camera.aspect =
+        innerWidth / innerHeight;
+
+      camera.updateProjectionMatrix();
+
+      playing = true;
+      spawnPending = true;
+
+      updateHUD();
+
+      status.textContent =
+        'Aim with your mouse and click to shoot!';
+
+      exitDesktop.style.display = 'block';
+
+    } catch (error) {
+      status.textContent =
+        'Desktop error: ' + error.message;
+
+      desktopMode = false;
+      playing = false;
+      renderer.xr.enabled = true;
+    }
+  };
+
+  // Mouse controls
+
+  canvas.addEventListener(
+    'pointermove', updateDesktopAim
+  );
+
+  canvas.addEventListener(
+    'pointerdown', function(event) {
+      if (!desktopMode || !playing) return;
+      if (event.button !== 0) return;
+
+      event.preventDefault();
+
+      updateDesktopAim(event);
+
+      mouseHeld = true;
+      desktopShoot();
+
+      nextDesktopShot =
+        performance.now() + 125;
+    }
+  );
+
+  window.addEventListener(
+    'pointerup', function() {
+      mouseHeld = false;
+    }
+  );
+
+  window.addEventListener(
+    'pointercancel', function() {
+      mouseHeld = false;
+    }
+  );
+
+  window.addEventListener(
+    'blur', function() {
+      mouseHeld = false;
+    }
+  );
+
+  // Desktop Gatling support
+
+  const renderBeforeDesktop =
+    renderer.render.bind(renderer);
+
+  renderer.render = function(s, c) {
+    if (
+      desktopMode &&
+      playing &&
+      mouseHeld &&
+      activePower === 'GATLING'
+    ) {
+      const now = performance.now();
+
+      if (now >= nextDesktopShot) {
+        desktopShoot();
+        nextDesktopShot = now + 125;
+      }
+    }
+
+    renderBeforeDesktop(s, c);
+  };
+
+  // Exit laptop mode
+
+  const exitDesktop =
+    document.createElement('button');
+
+  exitDesktop.textContent = 'EXIT GAME';
+
+  Object.assign(exitDesktop.style, {
+    position: 'fixed',
+    top: '12px',
+    right: '12px',
+    zIndex: '20',
+    fontSize: '14px',
+    padding: '10px',
+    display: 'none'
+  });
+
+  document.body.appendChild(exitDesktop);
+
+  exitDesktop.onclick = function() {
+    location.reload();
+  };
+
+  window.addEventListener(
+    'keydown', function(event) {
+      if (
+        desktopMode &&
+        event.key === 'Escape'
+      ) {
+        location.reload();
+      }
+    }
+  );
+
+  // Preserve existing Quest startup
+
+  const startBeforeDesktop =
+    questStart.onclick;
+
+  questStart.onclick = async function() {
+    if (!navigator.xr) {
+      status.textContent =
+        'Headset unavailable. Choose Laptop Mode.';
+      return;
+    }
+
+    desktopMode = false;
+    mouseHeld = false;
+
+    renderer.xr.enabled = true;
+    scene.background = null;
+
+    for (let i = 0; i < 2; i++) {
+      renderer.xr.getController(i).visible =
+        true;
+    }
+
+    await startBeforeDesktop.call(this);
+  };
+
+  // Handle laptop window resizing
+
+  window.addEventListener(
+    'resize', function() {
+      if (!desktopMode) return;
+
+      camera.aspect =
+        innerWidth / innerHeight;
+
+      camera.updateProjectionMatrix();
+
+      renderer.setSize(
+        innerWidth, innerHeight
+      );
+    }
+  );
+}
+
+// END OF VERSION 0.6 UPGRADE
+
 </script>
 </body>
 </html>
