@@ -788,6 +788,214 @@ document.querySelector('h1').textContent =
 
 // END OF VERSION 0.4 UPGRADE
 
+// VERSION 0.5 - FLYING DRAGONS
+
+function createDragon() {
+  const g = new THREE.Group();
+
+  const purple = 0x9955ee;
+  const green = 0x55dd99;
+  const gold = 0xffcc44;
+
+  const body = ball(g,.25,purple,0,.1,0);
+  body.scale.set(.9,1.2,1.2);
+
+  const belly = ball(g,.18,green,0,.08,.17);
+  belly.scale.set(.8,1.2,.5);
+
+  const head = ball(g,.24,purple,0,.45,.08);
+  head.scale.set(1.1,.9,1.1);
+
+  const snout = ball(g,.15,purple,0,.36,.27);
+  snout.scale.set(1.2,.7,1);
+
+  const wings = [];
+
+  for(const s of [-1,1]){
+
+    // Eyes
+    ball(g,.075,0xffffff,s*.15,.5,.24);
+    ball(g,.04,0xffdd00,s*.15,.5,.3);
+    ball(g,.02,0x111111,s*.15,.5,.335);
+
+    // Golden horns
+    const horn = shape(
+      g,
+      new THREE.ConeGeometry(.07,.23,8),
+      gold,s*.15,.71,0
+    );
+
+    horn.rotation.z = -s*.25;
+
+    // Nostrils, arms and feet
+    ball(g,.018,0x442266,s*.06,.4,.4);
+    ball(g,.09,purple,s*.23,.15,.1);
+    ball(g,.11,purple,s*.15,-.15,.1);
+
+    // Dragon wings
+    const wing = new THREE.Group();
+    wing.position.set(s*.19,.27,-.08);
+
+    const outline = new THREE.Shape();
+
+    outline.moveTo(0,0);
+    outline.lineTo(s*.25,.45);
+    outline.lineTo(s*.6,.25);
+    outline.lineTo(s*.48,-.1);
+    outline.lineTo(s*.24,.03);
+    outline.lineTo(0,0);
+
+    const mesh = new THREE.Mesh(
+      new THREE.ShapeGeometry(outline),
+      new THREE.MeshStandardMaterial({
+        color:green,
+        side:THREE.DoubleSide
+      })
+    );
+
+    wing.add(mesh);
+    g.add(wing);
+
+    wings.push({wing,side:s});
+  }
+
+  // Moving dragon tail
+  const tail = new THREE.Group();
+  tail.position.set(0,.02,-.18);
+
+  for(let i=0;i<7;i++){
+    ball(
+      tail,.12-i*.014,
+      purple,0,i*.025,-i*.08
+    );
+  }
+
+  g.add(tail);
+
+  // Golden back spikes
+  for(let i=0;i<4;i++){
+    shape(
+      g,
+      new THREE.ConeGeometry(.045,.13,5),
+      gold,0,.3-i*.025,-.15-i*.055
+    );
+  }
+
+  g.userData.kind = 'dragon';
+  g.userData.wings = wings;
+  g.userData.tail = tail;
+
+  return g;
+}
+
+// Alternate dinosaurs and dragons.
+// Cats are no longer spawned.
+
+let creatureCounter = 0;
+
+spawnCharacter = function(){
+
+  const isDragon = creatureCounter++ % 2 === 0;
+
+  const g = isDragon
+    ? createDragon()
+    : createDino();
+
+  const angle = (Math.random()-.5)*1.7;
+
+  const direction = forward.clone()
+    .applyAxisAngle(
+      new THREE.Vector3(0,1,0),angle
+    );
+
+  g.position.copy(player)
+    .addScaledVector(
+      direction,1.8+Math.random()*.6
+    );
+
+  g.position.y = player.y -
+    (isDragon ? .15 : .55);
+
+  g.userData.baseY = g.position.y;
+  g.userData.phase = Math.random()*6;
+
+  scene.add(g);
+  characters.push(g);
+};
+
+// Unique dragon roar
+
+const dragonPreviousRemove = removeObject;
+
+removeObject = function(object){
+
+  if(
+    playing &&
+    characters.includes(object) &&
+    object.userData.kind === 'dragon'
+  ){
+    tone(240,65,.65,'sawtooth',.06);
+    tone(140,40,.6,'triangle',.07,.03);
+    tone(380,120,.3,'triangle',.035,.1);
+
+    if(score>0 && score%1000===0){
+      victorySound();
+    }
+
+    oldRemove(object);
+    return;
+  }
+
+  dragonPreviousRemove(object);
+};
+
+// Animate flying dragons
+
+const dragonPreviousRender =
+  renderer.render.bind(renderer);
+
+renderer.render = function(s,c){
+
+  if(playing){
+
+    const t = performance.now()/1000;
+
+    for(const g of characters){
+
+      if(g.userData.kind !== 'dragon') continue;
+
+      for(const w of g.userData.wings){
+        w.wing.rotation.y =
+          w.side*Math.sin(t*9)*.85;
+      }
+
+      g.userData.tail.rotation.y =
+        Math.sin(t*4)*.35;
+
+      g.position.y =
+        g.userData.baseY+
+        Math.sin(t*3+g.userData.phase)*.18;
+    }
+  }
+
+  dragonPreviousRender(s,c);
+};
+
+// Update game title
+
+document.title = 'Dino & Dragon Bubble Blast v0.5';
+
+document.querySelector('h1').textContent =
+  'Dino & Dragon';
+
+document.querySelector('h2').textContent =
+  'BUBBLE BLAST - DRAGON ADVENTURE';
+
+document.querySelector('h2 + p').textContent =
+  'Mixed Reality Playground v0.5';
+
+// END OF VERSION 0.5 DRAGON UPDATE
+
 </script>
 </body>
 </html>
