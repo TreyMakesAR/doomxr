@@ -1015,6 +1015,25 @@ document.querySelector('h2 + p').textContent =
 
 // END OF SIZE UPDATE
 
+// VERSION 0.5.2 - SMALLER CREATURES
+const spawnBeforeMiniUpdate = spawnCharacter;
+
+spawnCharacter = function() {
+  spawnBeforeMiniUpdate();
+
+  const creature = characters[characters.length - 1];
+
+  if (creature) {
+    creature.scale.setScalar(0.70);
+  }
+};
+
+document.title = 'Dino & Dragon Bubble Blast v0.5.2';
+document.querySelector('h2 + p').textContent =
+  'Mixed Reality Playground v0.5.2';
+
+// END OF SIZE UPDATE
+
 </script>
 </body>
 </html>
