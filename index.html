@@ -1678,6 +1678,596 @@ document.querySelector('h2 + p').textContent =
 
 // END OF VERSION 0.7 UPGRADE
 
+// VERSION 0.8 - FIRE DRAGON EDITION
+
+{
+  const fireballs = [];
+  const sparks = [];
+
+  const up = new THREE.Vector3(0,1,0);
+
+  let lastFrame = performance.now();
+  let nextFire = 0;
+  let wasPlaying = false;
+
+  // IMPROVED GRAPHICS
+
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, 2)
+  );
+
+  renderer.setSize(innerWidth,innerHeight);
+
+  const rimLight = new THREE.DirectionalLight(
+    0xffe4bb,.65
+  );
+
+  rimLight.position.set(-3,5,-4);
+  scene.add(rimLight);
+
+  // SMOOTHER CREATURE MODELS
+
+  const previousBall = ball;
+
+  ball = function(group,radius,color,x,y,z){
+    return shape(
+      group,
+      new THREE.SphereGeometry(radius,32,24),
+      color,x,y,z
+    );
+  };
+
+  // BETTER SPAWN DISTANCE AND SPACING
+
+  const previousSpawn = spawnCharacter;
+
+  spawnCharacter = function(){
+
+    previousSpawn();
+
+    const g = characters[characters.length-1];
+
+    if(!g) return;
+
+    let bestPosition = null;
+    let bestSpacing = -1;
+
+    for(let attempt=0;attempt<12;attempt++){
+
+      const angle = (Math.random()-.5)*1.05;
+
+      const direction = forward.clone()
+        .applyAxisAngle(up,angle);
+
+      const distance = 2.8+Math.random()*.85;
+
+      const candidate = player.clone()
+        .addScaledVector(direction,distance);
+
+      candidate.y = g.position.y;
+
+      let spacing = 10;
+
+      for(const other of characters){
+
+        if(other===g) continue;
+
+        spacing = Math.min(
+          spacing,
+          candidate.distanceTo(other.position)
+        );
+      }
+
+      if(spacing>bestSpacing){
+        bestSpacing = spacing;
+        bestPosition = candidate;
+      }
+    }
+
+    if(bestPosition){
+      g.position.copy(bestPosition);
+    }
+
+    g.userData.baseY = g.position.y;
+
+    g.lookAt(
+      player.x,g.position.y,player.z
+    );
+  };
+
+  // FASTER, LONGER-RANGE BUBBLES
+
+  const previousFireBubble = fireBubble;
+
+  fireBubble = function(controller){
+
+    const before = bubbles.length;
+
+    previousFireBubble(controller);
+
+    for(let i=before;i<bubbles.length;i++){
+
+      bubbles[i].userData.velocity
+        .normalize()
+        .multiplyScalar(5);
+
+      bubbles[i].userData.life = 3;
+    }
+  };
+
+  // CREATE GLOWING FIREBALLS
+
+  function launchFireball(dragon){
+
+    dragon.updateWorldMatrix(true,false);
+
+    const origin = dragon.localToWorld(
+      new THREE.Vector3(0,.40,.48)
+    );
+
+    const direction = player.clone()
+      .sub(origin)
+      .normalize();
+
+    const fire = new THREE.Group();
+
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(.11,20,16),
+      new THREE.MeshBasicMaterial({
+        color:0xffee55
+      })
+    );
+
+    fire.add(core);
+
+    const outer = new THREE.Mesh(
+      new THREE.SphereGeometry(.18,20,16),
+      new THREE.MeshBasicMaterial({
+        color:0xff6600,
+        transparent:true,
+        opacity:.65,
+        depthWrite:false
+      })
+    );
+
+    fire.add(outer);
+
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(.24,16,12),
+      new THREE.MeshBasicMaterial({
+        color:0xff3300,
+        transparent:true,
+        opacity:.18,
+        depthWrite:false
+      })
+    );
+
+    fire.add(glow);
+
+    fire.position.copy(origin);
+
+    fire.userData.velocity =
+      direction.multiplyScalar(.85);
+
+    fire.userData.life = 6;
+    fire.userData.outer = outer;
+
+    scene.add(fire);
+    fireballs.push(fire);
+
+    // Fire-breathing sound
+
+    tone(180,65,.45,'sawtooth',.035);
+    tone(450,100,.3,'triangle',.025);
+  }
+
+  // FIRE AND WATER PARTICLES
+
+  function makeSpark(position,color,life){
+
+    if(sparks.length>=100) return;
+
+    const spark = new THREE.Mesh(
+      new THREE.SphereGeometry(.035,8,6),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent:true,
+        opacity:1,
+        depthWrite:false
+      })
+    );
+
+    spark.position.copy(position);
+
+    spark.userData.velocity =
+      new THREE.Vector3(
+        (Math.random()-.5)*1.2,
+        Math.random()*.6,
+        (Math.random()-.5)*1.2
+      );
+
+    spark.userData.life = life;
+    spark.userData.maxLife = life;
+
+    scene.add(spark);
+    sparks.push(spark);
+  }
+
+  function extinguish(position){
+
+    for(let i=0;i<14;i++){
+
+      makeSpark(
+        position,
+        i%2 ? 0x66ddff : 0xffffff,
+        .55
+      );
+    }
+
+    tone(950,150,.25,'triangle',.06);
+    tone(523,1047,.18,'sine',.035);
+  }
+
+  // FIREBALL WARNING AND SCORE FEEDBACK
+
+  let message = '';
+  let messageUntil = 0;
+
+  function showMessage(text){
+
+    message = text;
+    messageUntil = performance.now()+1800;
+
+    updateHUD();
+  }
+
+  const previousHUD = updateHUD;
+
+  updateHUD = function(){
+
+    previousHUD();
+
+    if(
+      message &&
+      performance.now()<messageUntil
+    ){
+
+      ctx.fillStyle = '#47206b';
+      ctx.fillRect(0,0,512,128);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 34px Arial';
+
+      ctx.fillText(
+        'SCORE: '+score,256,45
+      );
+
+      ctx.font = 'bold 27px Arial';
+      ctx.fillText(message,256,96);
+
+      hudTexture.needsUpdate = true;
+    }
+  };
+
+  // KEEP CREATURES AWAY FROM PLAYER
+
+  function spaceCreatures(dt){
+
+    for(const g of characters){
+
+      const away = new THREE.Vector3(
+        g.position.x-player.x,
+        0,
+        g.position.z-player.z
+      );
+
+      const distance = away.length();
+
+      if(distance<2.6){
+
+        if(distance<.001){
+          away.copy(forward);
+        }
+
+        away.normalize();
+
+        g.position.x =
+          player.x+away.x*2.6;
+
+        g.position.z =
+          player.z+away.z*2.6;
+      }
+    }
+
+    // Separate overlapping creatures
+
+    for(let i=0;i<characters.length;i++){
+
+      for(let j=i+1;j<characters.length;j++){
+
+        const a = characters[i];
+        const b = characters[j];
+
+        const delta = new THREE.Vector3(
+          a.position.x-b.position.x,
+          0,
+          a.position.z-b.position.z
+        );
+
+        const distance = delta.length();
+
+        if(distance<.85){
+
+          if(distance<.001){
+            delta.set(1,0,0);
+          }
+
+          delta.normalize();
+
+          const push = Math.min(
+            (.85-distance)*.5,
+            dt*.65
+          );
+
+          a.position.addScaledVector(
+            delta,push
+          );
+
+          b.position.addScaledVector(
+            delta,-push
+          );
+        }
+      }
+    }
+
+    for(const g of characters){
+
+      const away = new THREE.Vector3(
+        g.position.x-player.x,
+        0,
+        g.position.z-player.z
+      );
+
+      if(away.length()<2.6){
+
+        if(away.lengthSq()<.000001){
+          away.copy(forward);
+        }
+
+        away.normalize();
+
+        g.position.x =
+          player.x+away.x*2.6;
+
+        g.position.z =
+          player.z+away.z*2.6;
+      }
+
+      g.lookAt(
+        player.x,g.position.y,player.z
+      );
+    }
+  }
+
+  // UPDATE FIREBALL CHALLENGE
+
+  function updateFireballs(dt,now){
+
+    if(now>=nextFire){
+
+      const dragons = characters.filter(
+        g=>g.userData.kind==='dragon'
+      );
+
+      if(
+        dragons.length>0 &&
+        fireballs.length<2
+      ){
+
+        const dragon = dragons[
+          Math.floor(
+            Math.random()*dragons.length
+          )
+        ];
+
+        launchFireball(dragon);
+
+        showMessage('INCOMING FIREBALL!');
+      }
+
+      nextFire = now+4500+
+        Math.random()*2500;
+    }
+
+    for(let i=fireballs.length-1;i>=0;i--){
+
+      const fire = fireballs[i];
+
+      fire.position.addScaledVector(
+        fire.userData.velocity,dt
+      );
+
+      fire.userData.life -= dt;
+
+      fire.userData.outer.scale.setScalar(
+        1+Math.sin(now*.025)*.18
+      );
+
+      if(Math.random()<dt*12){
+
+        makeSpark(
+          fire.position,
+          Math.random()<.5
+            ? 0xffaa00
+            : 0xff4400,
+          .4
+        );
+      }
+
+      let extinguished = false;
+
+      // Bubbles extinguish fireballs
+
+      for(let j=bubbles.length-1;j>=0;j--){
+
+        const bubble = bubbles[j];
+
+        const radius =
+          .22+.075*bubble.scale.x;
+
+        if(
+          bubble.position.distanceTo(
+            fire.position
+          )<radius
+        ){
+
+          extinguish(fire.position);
+
+          oldRemove(bubble);
+          bubbles.splice(j,1);
+
+          score += 250;
+
+          showMessage('FIRE OUT! +250');
+
+          extinguished = true;
+
+          break;
+        }
+      }
+
+      if(extinguished){
+
+        oldRemove(fire);
+        fireballs.splice(i,1);
+
+        continue;
+      }
+
+      // Fireball reaches player
+
+      if(fire.position.distanceTo(player)<.4){
+
+        score = Math.max(0,score-100);
+
+        tone(220,90,.3,'triangle',.06);
+
+        showMessage('FIRE HIT! -100');
+
+        oldRemove(fire);
+        fireballs.splice(i,1);
+
+        continue;
+      }
+
+      if(fire.userData.life<=0){
+
+        oldRemove(fire);
+        fireballs.splice(i,1);
+      }
+    }
+  }
+
+  // PARTICLE ANIMATION
+
+  function updateSparks(dt){
+
+    for(let i=sparks.length-1;i>=0;i--){
+
+      const spark = sparks[i];
+
+      spark.userData.life -= dt;
+
+      spark.position.addScaledVector(
+        spark.userData.velocity,dt
+      );
+
+      spark.material.opacity = Math.max(
+        0,
+        spark.userData.life/
+        spark.userData.maxLife
+      );
+
+      if(spark.userData.life<=0){
+
+        oldRemove(spark);
+        sparks.splice(i,1);
+      }
+    }
+  }
+
+  // CLEAN UP BETWEEN GAMES
+
+  function clearFire(){
+
+    fireballs.forEach(oldRemove);
+    sparks.forEach(oldRemove);
+
+    fireballs.length = 0;
+    sparks.length = 0;
+
+    message = '';
+    messageUntil = 0;
+  }
+
+  // CONNECT TO EXISTING GAME
+
+  const previousRender =
+    renderer.render.bind(renderer);
+
+  renderer.render = function(s,c){
+
+    const now = performance.now();
+
+    const dt = Math.min(
+      (now-lastFrame)/1000,.05
+    );
+
+    lastFrame = now;
+
+    if(playing){
+
+      if(!wasPlaying){
+
+        clearFire();
+
+        nextFire = now+5000;
+      }
+
+      spaceCreatures(dt);
+      updateFireballs(dt,now);
+      updateSparks(dt);
+
+      if(
+        message &&
+        now>=messageUntil
+      ){
+
+        message = '';
+        updateHUD();
+      }
+
+    }else if(wasPlaying){
+
+      clearFire();
+    }
+
+    wasPlaying = playing;
+
+    previousRender(s,c);
+  };
+
+  document.title =
+    'Dino & Dragon Bubble Blast v0.8';
+
+  document.querySelector('h2 + p').textContent =
+    'Fire Dragon Edition v0.8';
+
+}
+
+// END OF VERSION 0.8 UPGRADE
+
 </script>
 </body>
 </html>
