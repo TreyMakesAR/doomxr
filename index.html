@@ -1346,6 +1346,338 @@ document.querySelector('h2 + p').textContent =
 
 // END OF VERSION 0.6 UPGRADE
 
+// VERSION 0.7 - DINOSAUR VALLEY EDITION
+
+{
+  const valley = new THREE.Group();
+  const clouds = [];
+
+  valley.visible = false;
+  scene.add(valley);
+
+  // GREEN GRASS
+
+  const grass = shape(
+    valley,
+    new THREE.PlaneGeometry(100,100),
+    0x83cf55,0,0,-20
+  );
+
+  grass.rotation.x = -Math.PI/2;
+
+  // ROLLING HILLS
+
+  for(let i=0;i<12;i++){
+    const hill = ball(
+      valley,1,
+      i%2 ? 0x79bd54 : 0x58aa62,
+      -24+i*4,-.5,-18
+    );
+
+    hill.scale.set(5,3+i%3,4);
+  }
+
+  // DISTANT MOUNTAINS
+
+  for(let i=0;i<9;i++){
+    const height = 6+i%4;
+
+    shape(
+      valley,
+      new THREE.ConeGeometry(5,height,7),
+      0x8299b5,
+      -28+i*7,height/2,-35
+    );
+  }
+
+  // VOLCANO
+
+  shape(
+    valley,
+    new THREE.CylinderGeometry(1,5,7,12),
+    0x826d68,8,3.5,-24
+  );
+
+  shape(
+    valley,
+    new THREE.CylinderGeometry(.9,.9,.12,16),
+    0xff7733,8,7,-24
+  );
+
+  // PALM TREES
+
+  function palmTree(x,z,size){
+    const tree = new THREE.Group();
+
+    shape(
+      tree,
+      new THREE.CylinderGeometry(.09,.18,2.5,8),
+      0x996633,0,1.25,0
+    );
+
+    for(let i=0;i<7;i++){
+      const a = i*Math.PI*2/7;
+
+      const leaf = ball(
+        tree,.5,0x258b48,
+        Math.cos(a)*.65,
+        2.5,
+        Math.sin(a)*.65
+      );
+
+      leaf.scale.set(2,.22,.65);
+      leaf.rotation.y = -a;
+    }
+
+    tree.position.set(x,0,z);
+    tree.scale.setScalar(size);
+
+    valley.add(tree);
+  }
+
+  palmTree(-4,-7,1.2);
+  palmTree(4,-8,1.4);
+  palmTree(-7,-12,1.7);
+  palmTree(8,-14,1.5);
+  palmTree(-2,-11,.9);
+  palmTree(3,-15,1.1);
+
+  // COLORFUL FLOWERS
+
+  for(let i=0;i<45;i++){
+    const x = Math.sin(i*13.7)*12;
+    const z = -5-(i%15)*.8;
+
+    const flower = new THREE.Group();
+
+    shape(
+      flower,
+      new THREE.CylinderGeometry(.025,.025,.3,6),
+      0x228844,0,.15,0
+    );
+
+    const color = [
+      0xff77aa,
+      0xffdd44,
+      0xbb77ff
+    ][i%3];
+
+    for(let j=0;j<5;j++){
+      const a = j*Math.PI*2/5;
+
+      ball(
+        flower,.09,color,
+        Math.cos(a)*.09,
+        .32,
+        Math.sin(a)*.09
+      );
+    }
+
+    ball(flower,.07,0xffee88,0,.36,0);
+
+    flower.position.set(x,0,z);
+    valley.add(flower);
+  }
+
+  // FLOATING CLOUDS
+
+  for(let i=0;i<6;i++){
+    const cloud = new THREE.Group();
+
+    for(let j=0;j<5;j++){
+      const puff = ball(
+        cloud,1,0xffffff,
+        j*.85,Math.sin(j)*.3,0
+      );
+
+      puff.scale.set(1.3,.65,.8);
+    }
+
+    cloud.position.set(
+      -22+i*8,
+      6+i%3,
+      -22-i%2*5
+    );
+
+    valley.add(cloud);
+    clouds.push(cloud);
+  }
+
+  // ORIGINAL BACKGROUND MUSIC
+
+  let musicEnabled = true;
+  let nextMusicNote = 0;
+  let musicStep = 0;
+
+  const melody = [
+    72,76,79,76,
+    74,77,81,77,
+    76,79,84,79,
+    74,77,79,67,
+    72,76,79,84,
+    81,79,76,74,
+    77,81,79,74,
+    76,74,72,0
+  ];
+
+  const bass = [
+    48,50,52,55,
+    48,53,55,48
+  ];
+
+  function frequency(note){
+    return 440*Math.pow(2,(note-69)/12);
+  }
+
+  function musicNote(note,volume,duration,type){
+    if(!note) return;
+
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const t = audio.currentTime;
+
+    oscillator.type = type;
+    oscillator.frequency.value = frequency(note);
+
+    gain.gain.setValueAtTime(.001,t);
+
+    gain.gain.linearRampToValueAtTime(
+      volume,t+.012
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      .001,t+duration
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+
+    oscillator.start(t);
+    oscillator.stop(t+duration);
+  }
+
+  function playBackgroundMusic(){
+
+    if(
+      !playing ||
+      !musicEnabled ||
+      !audio ||
+      audio.state !== 'running'
+    ){
+      nextMusicNote = 0;
+      return;
+    }
+
+    const now = performance.now();
+
+    if(now < nextMusicNote) return;
+
+    const step = musicStep%melody.length;
+
+    musicNote(
+      melody[step],.022,.28,'triangle'
+    );
+
+    if(step%4===0){
+      musicNote(
+        bass[Math.floor(step/4)],
+        .018,.65,'sine'
+      );
+    }
+
+    if(step%2===1){
+      musicNote(36,.009,.07,'sine');
+    }
+
+    musicStep++;
+    nextMusicNote = now+300;
+  }
+
+  // MUSIC ON/OFF BUTTON
+
+  const musicButton =
+    document.createElement('button');
+
+  musicButton.textContent = '♫ MUSIC ON';
+
+  Object.assign(musicButton.style,{
+    position:'fixed',
+    top:'12px',
+    left:'12px',
+    zIndex:'30',
+    fontSize:'14px',
+    padding:'10px'
+  });
+
+  document.body.appendChild(musicButton);
+
+  function toggleMusic(){
+    musicEnabled = !musicEnabled;
+
+    musicButton.textContent = musicEnabled
+      ? '♫ MUSIC ON'
+      : '♫ MUSIC OFF';
+
+    nextMusicNote = 0;
+  }
+
+  musicButton.onclick = toggleMusic;
+
+  window.addEventListener('keydown',event=>{
+    if(event.key.toLowerCase()==='m' && !event.repeat){
+      toggleMusic();
+    }
+  });
+
+  // UPDATE THE ENVIRONMENT
+
+  const renderBeforeValley =
+    renderer.render.bind(renderer);
+
+  renderer.render = function(s,c){
+
+    const laptopPlaying =
+      playing &&
+      !renderer.xr.enabled &&
+      !renderer.xr.isPresenting;
+
+    valley.visible = laptopPlaying;
+
+    if(laptopPlaying){
+
+      scene.background =
+        new THREE.Color(0x91d9ff);
+
+      for(const cloud of clouds){
+        cloud.position.x += .004;
+
+        if(cloud.position.x>28){
+          cloud.position.x = -28;
+        }
+      }
+    }
+
+    // Quest keeps its real-world background.
+
+    if(renderer.xr.isPresenting){
+      valley.visible = false;
+      scene.background = null;
+    }
+
+    playBackgroundMusic();
+
+    renderBeforeValley(s,c);
+  };
+
+  document.title =
+    'Dino & Dragon Bubble Blast v0.7';
+
+  document.querySelector('h2 + p').textContent =
+    'Dinosaur Valley Edition v0.7';
+}
+
+// END OF VERSION 0.7 UPGRADE
+
 </script>
 </body>
 </html>
