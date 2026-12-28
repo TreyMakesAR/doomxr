@@ -1,0 +1,66 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DoomXR</title>
+<style>
+body {
+  background: #101010;
+  color: #ff3333;
+  font-family: monospace;
+  text-align: center;
+  padding: 40px 10px;
+}
+h1 { font-size: 48px; }
+button {
+  background: #990000;
+  color: white;
+  padding: 18px 30px;
+  font-size: 20px;
+  border: 2px solid red;
+  cursor: pointer;
+}
+#status { color: white; }
+</style>
+</head>
+<body>
+
+<h1>DOOM XR</h1>
+<h2>HOME INVASION</h2>
+<p>Mixed Reality Prototype v0.1</p>
+
+<button onclick="checkXR()">TEST MIXED REALITY</button>
+
+<p id="status">Awaiting system check...</p>
+
+<script>
+async function checkXR() {
+  const status = document.getElementById("status");
+
+  if (!window.isSecureContext) {
+    status.textContent = "Secure HTTPS connection required.";
+    return;
+  }
+
+  if (!navigator.xr) {
+    status.textContent = "WebXR unavailable in this browser.";
+    return;
+  }
+
+  try {
+    const supported =
+      await navigator.xr.isSessionSupported("immersive-ar");
+
+    status.textContent = supported
+      ? "SUCCESS: Immersive AR supported!"
+      : "Immersive AR not supported.";
+  } catch (error) {
+    status.textContent = "XR test failed: " + error.message;
+  }
+}
+</script>
+
+</body>
+</html>
