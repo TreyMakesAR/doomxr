@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DoomXR</title>
+<title>DoomXR v0.2</title>
 <style>
 body {
   background: #101010;
@@ -13,14 +13,12 @@ body {
   text-align: center;
   padding: 40px 10px;
 }
-h1 { font-size: 48px; }
 button {
   background: #990000;
   color: white;
-  padding: 18px 30px;
-  font-size: 20px;
+  padding: 20px;
+  font-size: 22px;
   border: 2px solid red;
-  cursor: pointer;
 }
 #status { color: white; }
 </style>
@@ -29,37 +27,108 @@ button {
 
 <h1>DOOM XR</h1>
 <h2>HOME INVASION</h2>
-<p>Mixed Reality Prototype v0.1</p>
+<p>Mixed Reality Prototype v0.2</p>
 
-<button onclick="checkXR()">TEST MIXED REALITY</button>
+<button id="start">ENTER MIXED REALITY</button>
+<p id="status">Ready for deployment.</p>
 
-<p id="status">Awaiting system check...</p>
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 
-<script>
-async function checkXR() {
-  const status = document.getElementById("status");
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(
+  70, window.innerWidth / window.innerHeight,
+  0.01, 100
+);
 
-  if (!window.isSecureContext) {
-    status.textContent = "Secure HTTPS connection required.";
-    return;
-  }
+const renderer = new THREE.WebGLRenderer({
+  alpha: true,
+  antialias: true
+});
 
-  if (!navigator.xr) {
-    status.textContent = "WebXR unavailable in this browser.";
-    return;
-  }
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local');
+document.body.appendChild(renderer.domElement);
 
-  try {
-    const supported =
-      await navigator.xr.isSessionSupported("immersive-ar");
+const target = new THREE.Mesh(
+  new THREE.BoxGeometry(0.35, 0.35, 0.35),
+  new THREE.MeshBasicMaterial({ color: 0xff0000 })
+);
 
-    status.textContent = supported
-      ? "SUCCESS: Immersive AR supported!"
-      : "Immersive AR not supported.";
-  } catch (error) {
-    status.textContent = "XR test failed: " + error.message;
+target.position.set(0, 0, -2);
+scene.add(target);
+
+const raycaster = new THREE.Raycaster();
+const rotation = new THREE.Matrix4();
+
+function shoot(event) {
+  const controller = event.target;
+  rotation.identity().extractRotation(
+    controller.matrixWorld
+  );
+
+  raycaster.ray.origin.setFromMatrixPosition(
+    controller.matrixWorld
+  );
+
+  raycaster.ray.direction.set(0, 0, -1)
+    .applyMatrix4(rotation);
+
+  if (raycaster.intersectObject(target).length) {
+    target.position.set(
+      (Math.random() - 0.5) * 1.8,
+      (Math.random() - 0.5) * 0.8,
+      -1.5 - Math.random()
+    );
   }
 }
+
+for (let i = 0; i < 2; i++) {
+  const controller = renderer.xr.getController(i);
+  controller.addEventListener('select', shoot);
+
+  const geometry = new THREE.BufferGeometry()
+    .setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -3)
+    ]);
+
+  const laser = new THREE.Line(
+    geometry,
+    new THREE.LineBasicMaterial({
+      color: 0xff3333
+    })
+  );
+
+  controller.add(laser);
+  scene.add(controller);
+}
+
+document.getElementById('start').onclick =
+async function () {
+  try {
+    const session = await navigator.xr.requestSession(
+      'immersive-ar'
+    );
+
+    await renderer.xr.setSession(session);
+
+    document.getElementById('status').textContent =
+      'Mixed reality activated.';
+
+  } catch (error) {
+    document.getElementById('status').textContent =
+      'Error: ' + error.message;
+  }
+};
+
+renderer.setAnimationLoop(() => {
+  target.rotation.y += 0.01;
+  renderer.render(scene, camera);
+});
 </script>
 
 </body>
