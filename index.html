@@ -4,33 +4,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DoomXR v0.2</title>
+<title>Kitty & Dino Bubble Blast</title>
 <style>
 body {
-  background: #101010;
-  color: #ff3333;
-  font-family: monospace;
+  background: #ffe5f5;
+  color: #e73591;
+  font-family: Arial, sans-serif;
   text-align: center;
-  padding: 40px 10px;
+  margin: 0;
+  padding: 25px;
 }
 button {
-  background: #990000;
+  background: #ff69b4;
   color: white;
+  border: 3px solid white;
+  border-radius: 25px;
   padding: 20px;
-  font-size: 22px;
-  border: 2px solid red;
+  font-size: 24px;
 }
-#status { color: white; }
+canvas { display: block; }
 </style>
 </head>
 <body>
-
-<h1>DOOM XR</h1>
-<h2>HOME INVASION</h2>
-<p>Mixed Reality Prototype v0.2</p>
-
-<button id="start">ENTER MIXED REALITY</button>
-<p id="status">Ready for deployment.</p>
+<h1>Kitty & Dino</h1>
+<h2>BUBBLE BLAST</h2>
+<p>Mixed Reality Playground v0.3</p>
+<button id="start">START PLAYING</button>
+<p id="status">Ready for bubble adventures!</p>
 
 <script type="module">
 import * as THREE from
@@ -38,8 +38,7 @@ import * as THREE from
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(
-  70, window.innerWidth / window.innerHeight,
-  0.01, 100
+  70, innerWidth / innerHeight, 0.01, 100
 );
 
 const renderer = new THREE.WebGLRenderer({
@@ -47,89 +46,376 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true
 });
 
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0x000000, 0);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
 document.body.appendChild(renderer.domElement);
 
-const target = new THREE.Mesh(
-  new THREE.BoxGeometry(0.35, 0.35, 0.35),
-  new THREE.MeshBasicMaterial({ color: 0xff0000 })
+scene.add(new THREE.HemisphereLight(
+  0xffffff, 0x999999, 2.5
+));
+
+const light = new THREE.DirectionalLight(
+  0xffffff, 2
 );
+light.position.set(2, 4, 1);
+scene.add(light);
 
-target.position.set(0, 0, -2);
-scene.add(target);
+const characters = [];
+const bubbles = [];
+const player = new THREE.Vector3();
+const forward = new THREE.Vector3();
+const clock = new THREE.Clock();
 
-const raycaster = new THREE.Raycaster();
-const rotation = new THREE.Matrix4();
+let score = 0;
+let playing = false;
+let audio;
+let spawnPending = false;
 
-function shoot(event) {
-  const controller = event.target;
-  rotation.identity().extractRotation(
-    controller.matrixWorld
+const colors = {
+  white: 0xffffff,
+  pink: 0xff69b4,
+  black: 0x222222,
+  yellow: 0xffdd44,
+  green: 0x66cc66,
+  purple: 0xbb77ff
+};
+
+function shape(group, geometry, color, x, y, z) {
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color })
   );
-
-  raycaster.ray.origin.setFromMatrixPosition(
-    controller.matrixWorld
-  );
-
-  raycaster.ray.direction.set(0, 0, -1)
-    .applyMatrix4(rotation);
-
-  if (raycaster.intersectObject(target).length) {
-    target.position.set(
-      (Math.random() - 0.5) * 1.8,
-      (Math.random() - 0.5) * 0.8,
-      -1.5 - Math.random()
-    );
-  }
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+  return mesh;
 }
 
-for (let i = 0; i < 2; i++) {
-  const controller = renderer.xr.getController(i);
-  controller.addEventListener('select', shoot);
+function ball(group, radius, color, x, y, z) {
+  return shape(
+    group,
+    new THREE.SphereGeometry(radius, 16, 12),
+    color, x, y, z
+  );
+}
 
-  const geometry = new THREE.BufferGeometry()
-    .setFromPoints([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0, -3)
-    ]);
+function createKitty() {
+  const g = new THREE.Group();
 
-  const laser = new THREE.Line(
-    geometry,
-    new THREE.LineBasicMaterial({
-      color: 0xff3333
+  const head = ball(g, .25, colors.white, 0, .4, 0);
+  head.scale.set(1.2, .85, 1);
+
+  ball(g, .18, colors.pink, 0, .05, 0);
+
+  for (const s of [-1, 1]) {
+    shape(g, new THREE.ConeGeometry(.1,.2,8),
+      colors.white, s*.18,.63,0);
+
+    ball(g,.035,colors.black,s*.1,.43,.225);
+    ball(g,.075,colors.white,s*.21,.08,0);
+    ball(g,.09,colors.white,s*.1,-.15,0);
+
+    for(let i=0;i<3;i++){
+      const whisker = shape(
+        g,new THREE.BoxGeometry(.12,.009,.01),
+        colors.black,s*.25,.36+i*.045,.19
+      );
+      whisker.rotation.z = s*(i-1)*.2;
+    }
+  }
+
+  const nose = ball(g,.04,colors.yellow,0,.36,.24);
+  nose.scale.y = .65;
+
+  ball(g,.09,colors.pink,.16,.59,.17);
+  ball(g,.09,colors.pink,.29,.59,.17);
+  ball(g,.055,0xff3388,.225,.59,.21);
+
+  return g;
+}
+
+function createDino() {
+  const g = new THREE.Group();
+
+  const body = ball(g,.23,colors.green,0,.05,0);
+  body.scale.set(.9,1.2,1.2);
+
+  const head = ball(g,.22,colors.green,0,.4,.08);
+  head.scale.set(1,.9,1.2);
+
+  const snout = ball(g,.15,colors.green,0,.32,.26);
+  snout.scale.set(1,.7,1);
+
+  const belly = ball(g,.16,0xd5ff99,0,.03,.14);
+  belly.scale.set(.8,1.3,.6);
+
+  for(const s of [-1,1]){
+    ball(g,.07,colors.white,s*.15,.45,.23);
+    ball(g,.035,colors.black,s*.15,.45,.29);
+    ball(g,.08,colors.green,s*.2,.12,.1);
+    ball(g,.11,colors.green,s*.13,-.2,.08);
+  }
+
+  const tail = shape(g,
+    new THREE.ConeGeometry(.12,.45,12),
+    colors.green,0,0,-.3
+  );
+  tail.rotation.x = -Math.PI/2;
+
+  for(let i=0;i<4;i++){
+    shape(g,new THREE.ConeGeometry(.07,.13,5),
+      colors.purple,0,.29-i*.035,-.08-i*.09);
+  }
+
+  return g;
+}
+
+function spawnCharacter() {
+  const g = Math.random() < .5
+    ? createKitty() : createDino();
+
+  const angle = (Math.random()-.5)*1.7;
+
+  const direction = forward.clone()
+    .applyAxisAngle(
+      new THREE.Vector3(0,1,0),angle
+    );
+
+  g.position.copy(player)
+    .addScaledVector(direction,1.8+Math.random()*.6);
+
+  g.position.y = player.y-.55;
+  g.userData.baseY = g.position.y;
+  g.userData.phase = Math.random()*6;
+
+  scene.add(g);
+  characters.push(g);
+}
+
+const hudCanvas = document.createElement('canvas');
+hudCanvas.width = 512;
+hudCanvas.height = 128;
+
+const ctx = hudCanvas.getContext('2d');
+const hudTexture = new THREE.CanvasTexture(hudCanvas);
+
+const hud = new THREE.Mesh(
+  new THREE.PlaneGeometry(.7,.175),
+  new THREE.MeshBasicMaterial({
+    map: hudTexture,
+    transparent:true,
+    depthTest:false
+  })
+);
+
+hud.position.set(0,-.35,-1.2);
+hud.renderOrder = 100;
+camera.add(hud);
+scene.add(camera);
+
+function updateHUD(){
+  ctx.clearRect(0,0,512,128);
+  ctx.fillStyle = '#ff69b4';
+  ctx.fillRect(0,0,512,128);
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 44px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('BUBBLES: '+score,256,78);
+  hudTexture.needsUpdate = true;
+}
+
+function popSound(){
+  if(!audio) return;
+
+  const o = audio.createOscillator();
+  const gain = audio.createGain();
+  const t = audio.currentTime;
+
+  o.type = 'sine';
+  o.frequency.setValueAtTime(850,t);
+  o.frequency.exponentialRampToValueAtTime(200,t+.12);
+  gain.gain.setValueAtTime(.08,t);
+  gain.gain.exponentialRampToValueAtTime(.001,t+.15);
+
+  o.connect(gain);
+  gain.connect(audio.destination);
+  o.start();
+  o.stop(t+.15);
+}
+
+function shoot(event){
+  if(!playing) return;
+
+  const controller = event.target;
+  controller.updateWorldMatrix(true,false);
+
+  const bubble = new THREE.Mesh(
+    new THREE.SphereGeometry(.075,16,12),
+    new THREE.MeshPhysicalMaterial({
+      color:0x88ddff,
+      transparent:true,
+      opacity:.65,
+      roughness:.12,
+      clearcoat:1,
+      depthWrite:false
     })
   );
 
-  controller.add(laser);
+  bubble.position.setFromMatrixPosition(
+    controller.matrixWorld
+  );
+
+  const direction = new THREE.Vector3(0,0,-1)
+    .transformDirection(controller.matrixWorld);
+
+  bubble.position.addScaledVector(direction,.25);
+  bubble.userData.velocity = direction.multiplyScalar(3);
+  bubble.userData.life = 2;
+
+  scene.add(bubble);
+  bubbles.push(bubble);
+}
+
+for(let i=0;i<2;i++){
+  const controller = renderer.xr.getController(i);
+
+  shape(controller,
+    new THREE.BoxGeometry(.1,.1,.2),
+    colors.pink,0,0,-.1);
+
+  const nozzle = shape(controller,
+    new THREE.CylinderGeometry(.055,.055,.1,16),
+    0x66ddff,0,0,-.23);
+
+  nozzle.rotation.x = Math.PI/2;
+
+  controller.addEventListener('select',shoot);
   scene.add(controller);
 }
 
+function removeObject(object){
+  scene.remove(object);
+  object.traverse(child=>{
+    if(child.geometry) child.geometry.dispose();
+    if(child.material) child.material.dispose();
+  });
+}
+
 document.getElementById('start').onclick =
-async function () {
-  try {
+async function(){
+  try{
+    audio = audio || new AudioContext();
+    audio.resume();
+
     const session = await navigator.xr.requestSession(
       'immersive-ar'
     );
 
     await renderer.xr.setSession(session);
 
-    document.getElementById('status').textContent =
-      'Mixed reality activated.';
+    characters.forEach(removeObject);
+    bubbles.forEach(removeObject);
+    characters.length = 0;
+    bubbles.length = 0;
 
-  } catch (error) {
+    score = 0;
+    playing = true;
+    spawnPending = true;
+    updateHUD();
+
+    session.addEventListener('end',()=>{
+      playing = false;
+    });
+
     document.getElementById('status').textContent =
-      'Error: ' + error.message;
+      'Bubble playground activated!';
+
+  }catch(error){
+    document.getElementById('status').textContent =
+      'Error: '+error.message;
   }
 };
 
-renderer.setAnimationLoop(() => {
-  target.rotation.y += 0.01;
-  renderer.render(scene, camera);
-});
-</script>
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(),.05);
+  const time = performance.now()/1000;
 
+  if(playing){
+    const xrCamera = renderer.xr.getCamera();
+
+    xrCamera.getWorldPosition(player);
+    xrCamera.getWorldDirection(forward);
+    forward.y = 0;
+    if(forward.lengthSq()<.001) forward.set(0,0,-1);
+    forward.normalize();
+
+    if(spawnPending){
+      for(let i=0;i<3;i++) spawnCharacter();
+      spawnPending = false;
+    }
+
+    for(const g of characters){
+      g.position.y = g.userData.baseY+
+        Math.sin(time*3+g.userData.phase)*.07;
+
+      g.lookAt(player.x,g.position.y,player.z);
+
+      const direction = new THREE.Vector3(
+        player.x-g.position.x,
+        0,
+        player.z-g.position.z
+      );
+
+      if(direction.length()>1.2){
+        g.position.addScaledVector(
+          direction.normalize(),dt*.12
+        );
+      }
+    }
+
+    for(let i=bubbles.length-1;i>=0;i--){
+      const b = bubbles[i];
+
+      b.position.addScaledVector(
+        b.userData.velocity,dt
+      );
+
+      b.userData.life -= dt;
+
+      let hit = false;
+
+      for(let j=characters.length-1;j>=0;j--){
+        const g = characters[j];
+
+        const center = g.position.clone();
+        center.y += .2;
+
+        if(b.position.distanceTo(center)<.45){
+          popSound();
+          score += 100;
+          updateHUD();
+
+          removeObject(g);
+          characters.splice(j,1);
+          spawnCharacter();
+
+          hit = true;
+          break;
+        }
+      }
+
+      if(hit || b.userData.life<=0){
+        removeObject(b);
+        bubbles.splice(i,1);
+      }
+    }
+  }
+
+  renderer.render(scene,camera);
+});
+
+updateHUD();
+</script>
 </body>
 </html>
