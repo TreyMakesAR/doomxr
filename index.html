@@ -416,6 +416,370 @@ renderer.setAnimationLoop(()=>{
 });
 
 updateHUD();
+
+  
+// BUBBLE BLAST v0.4 UPGRADE
+
+const pickups = [];
+const blasters = [];
+let activePower = null;
+let powerUntil = 0;
+let nextPickup = 0;
+let lastHUD = 0;
+
+document.title = 'Kitty & Dino Bubble Blast v0.4';
+document.querySelector('h2').textContent =
+  'BUBBLE BLAST - POWER UP!';
+document.querySelector('h2 + p').textContent =
+  'Mixed Reality Playground v0.4';
+
+function tone(from, to, duration, type, volume, delay=0) {
+  if (!audio || audio.state !== 'running') return;
+
+  const t = audio.currentTime + delay;
+  const o = audio.createOscillator();
+  const gain = audio.createGain();
+
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(
+    to, t + duration
+  );
+
+  gain.gain.setValueAtTime(.001, t);
+  gain.gain.linearRampToValueAtTime(volume, t+.025);
+  gain.gain.exponentialRampToValueAtTime(
+    .001, t+duration
+  );
+
+  o.connect(gain);
+  gain.connect(audio.destination);
+  o.start(t);
+  o.stop(t+duration);
+}
+
+function meowSound() {
+  tone(550, 1050, .16, 'triangle', .08);
+  tone(1050, 350, .3, 'triangle', .07, .16);
+}
+
+function roarSound() {
+  tone(150, 45, .55, 'sawtooth', .06);
+  tone(95, 35, .48, 'triangle', .08, .04);
+}
+
+function bubbleSound() {
+  tone(350, 950, .09, 'sine', .035);
+}
+
+function victorySound() {
+  [523,659,784,1047].forEach((note,i)=>{
+    tone(note,note,.18,'sine',.06,i*.13);
+  });
+}
+
+// Identify each character type.
+
+const oldKitty = createKitty;
+createKitty = function() {
+  const g = oldKitty();
+  g.userData.kind = 'cat';
+  return g;
+};
+
+const oldDino = createDino;
+createDino = function() {
+  const g = oldDino();
+  g.userData.kind = 'dino';
+  return g;
+};
+
+// Play character sounds when hit.
+
+const oldRemove = removeObject;
+removeObject = function(object) {
+  if (playing && characters.includes(object)) {
+    if (object.userData.kind === 'cat') {
+      meowSound();
+    } else {
+      roarSound();
+    }
+
+    if (score > 0 && score % 1000 === 0) {
+      victorySound();
+    }
+  }
+
+  oldRemove(object);
+};
+
+// Create glowing floating power-ups.
+
+function makePickup(kind, side) {
+  const g = new THREE.Group();
+
+  const color = kind === 'GATLING'
+    ? 0x33ffff : 0xffdd00;
+
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(.18,0),
+    new THREE.MeshBasicMaterial({color})
+  );
+
+  g.add(core);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(.25,.025,8,32),
+    new THREE.MeshBasicMaterial({color})
+  );
+
+  g.add(ring);
+
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 512;
+  labelCanvas.height = 128;
+
+  const c = labelCanvas.getContext('2d');
+  c.fillStyle = '#ffffff';
+  c.font = 'bold 65px Arial';
+  c.textAlign = 'center';
+  c.fillText(kind,256,85);
+
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(.65,.16),
+    new THREE.MeshBasicMaterial({
+      map:new THREE.CanvasTexture(labelCanvas),
+      transparent:true,
+      depthWrite:false
+    })
+  );
+
+  label.position.y = .38;
+  g.add(label);
+
+  const right = new THREE.Vector3(
+    -forward.z,0,forward.x
+  );
+
+  g.position.copy(player);
+  g.position.addScaledVector(forward,1.7);
+  g.position.addScaledVector(right,side*.8);
+  g.position.y += .35;
+
+  g.userData.kind = kind;
+  g.userData.baseY = g.position.y;
+  g.userData.core = core;
+  g.userData.ring = ring;
+
+  scene.add(g);
+  pickups.push(g);
+}
+
+// Upgrade the existing bubble blasters.
+
+const originalShoot = shoot;
+
+function fireBubble(controller) {
+  const count = activePower === 'MEGA' ? 3 : 1;
+
+  for(let i=0;i<count;i++){
+    const before = bubbles.length;
+
+    originalShoot({target:controller});
+
+    if(bubbles.length === before) continue;
+
+    const b = bubbles[bubbles.length-1];
+
+    if(activePower === 'MEGA'){
+      b.scale.setScalar(2.5);
+
+      b.userData.velocity.applyAxisAngle(
+        new THREE.Vector3(0,1,0),
+        (i-1)*.16
+      );
+    }
+  }
+
+  bubbleSound();
+}
+
+for(let i=0;i<2;i++){
+  const controller = renderer.xr.getController(i);
+
+  controller.removeEventListener('select',shoot);
+
+  const state = {
+    controller,
+    held:false,
+    nextShot:0
+  };
+
+  const barrel = new THREE.Group();
+
+  for(let j=0;j<6;j++){
+    const a = j*Math.PI/3;
+
+    shape(
+      barrel,
+      new THREE.CylinderGeometry(.018,.018,.16,8),
+      0x33ffff,
+      Math.cos(a)*.065,
+      Math.sin(a)*.065,
+      0
+    ).rotation.x = Math.PI/2;
+  }
+
+  barrel.position.z = -.32;
+  barrel.visible = false;
+  controller.add(barrel);
+  state.barrel = barrel;
+
+  controller.addEventListener('selectstart',()=>{
+    if(!playing) return;
+
+    state.held = true;
+    fireBubble(controller);
+    state.nextShot = performance.now()+125;
+  });
+
+  controller.addEventListener('selectend',()=>{
+    state.held = false;
+  });
+
+  controller.addEventListener('disconnected',()=>{
+    state.held = false;
+  });
+
+  blasters.push(state);
+}
+
+// Display power-up status and countdown.
+
+const originalHUD = updateHUD;
+
+updateHUD = function(){
+  originalHUD();
+
+  if(activePower){
+    const seconds = Math.max(
+      0,Math.ceil((powerUntil-performance.now())/1000)
+    );
+
+    ctx.fillStyle = '#663399';
+    ctx.fillRect(0,0,512,128);
+
+    ctx.fillStyle = 'white';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 32px Arial';
+    ctx.fillText('SCORE: '+score,256,48);
+    ctx.fillText(activePower+' - '+seconds+'s',256,95);
+
+    hudTexture.needsUpdate = true;
+  }
+};
+
+// Reset power-ups whenever a new game begins.
+
+const oldStart = document.getElementById('start').onclick;
+
+document.getElementById('start').onclick =
+async function(){
+  pickups.forEach(oldRemove);
+  pickups.length = 0;
+
+  activePower = null;
+  powerUntil = 0;
+  nextPickup = 0;
+
+  blasters.forEach(b=>{
+    b.held = false;
+    b.barrel.visible = false;
+  });
+
+  await oldStart.call(this);
+};
+
+// Add power-up logic to the existing render loop.
+
+const originalRender = renderer.render.bind(renderer);
+
+renderer.render = function(s,c){
+  const now = performance.now();
+
+  if(playing){
+
+    if(activePower && now >= powerUntil){
+      activePower = null;
+      updateHUD();
+    }
+
+    if(pickups.length === 0 && now >= nextPickup){
+      makePickup('GATLING',-1);
+      makePickup('MEGA',1);
+    }
+
+    for(const p of pickups){
+      p.position.y = p.userData.baseY+
+        Math.sin(now*.003)*.08;
+
+      p.lookAt(player);
+      p.userData.core.rotation.y += .025;
+      p.userData.ring.rotation.z += .025;
+    }
+
+    for(const state of blasters){
+      state.barrel.visible =
+        activePower === 'GATLING';
+
+      if(state.held && activePower === 'GATLING'){
+        state.barrel.rotation.z += .22;
+
+        if(now >= state.nextShot){
+          fireBubble(state.controller);
+          state.nextShot = now+125;
+        }
+      }
+    }
+
+    for(let i=bubbles.length-1;i>=0;i--){
+      const b = bubbles[i];
+
+      for(let j=pickups.length-1;j>=0;j--){
+        const p = pickups[j];
+
+        if(b.position.distanceTo(p.position)<.32){
+          activePower = p.userData.kind;
+          powerUntil = now+15000;
+
+          victorySound();
+
+          oldRemove(b);
+          bubbles.splice(i,1);
+
+          pickups.forEach(oldRemove);
+          pickups.length = 0;
+          nextPickup = now+30000;
+
+          updateHUD();
+          break;
+        }
+      }
+    }
+
+    if(now-lastHUD>250){
+      updateHUD();
+      lastHUD = now;
+    }
+  }
+
+  originalRender(s,c);
+};
+
+updateHUD();
+
+// END OF VERSION 0.4 UPGRADE
+
 </script>
 </body>
 </html>
